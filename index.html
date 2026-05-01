@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AJ Ice Tracker v9.5 - Auto Date</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; padding: 15px; background: #eef2f5; color: #333; }
+        .container { max-width: 600px; margin: auto; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        h3 { margin-top: 0; color: #007bff; text-align: center; margin-bottom: 5px; }
+        .version { text-align: center; font-size: 10px; color: #aaa; margin-bottom: 20px; }
+        label { font-size: 13px; font-weight: bold; color: #555; }
+        input.capital-input { width: 100%; padding: 10px; margin: 5px 0 15px 0; border: 2px solid #007bff; border-radius: 8px; font-size: 16px; box-sizing: border-box; }
+        textarea { width: 100%; height: 200px; border: 1px solid #ccc; border-radius: 8px; padding: 10px; box-sizing: border-box; font-size: 14px; background: #fafafa; }
+        .btn-parse { background: #007bff; color: white; border: none; padding: 12px; width: 100%; border-radius: 8px; margin-top: 10px; font-weight: bold; cursor: pointer; font-size: 16px; }
+        .btn-clear { background: #6c757d; color: white; border: none; padding: 8px; width: 100%; border-radius: 8px; margin-top: 8px; cursor: pointer; }
+        
+        .batch-container { margin-top: 25px; border-radius: 8px; overflow: hidden; border: 1px solid #495057; }
+        .batch-header { background: #495057; color: white; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .batch-info { display: flex; flex-direction: column; }
+        .batch-name { font-size: 16px; font-weight: bold; text-transform: uppercase; }
+        .batch-meta { font-size: 11px; color: #adb5bd; margin-top: 2px; }
+        .batch-count { background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 12px; background: white; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background: #f8f9fa; color: #007bff; font-weight: bold; }
+        
+        .batch-footer { background: #f8f9fa; font-size: 12px; font-weight: bold; padding: 10px; text-align: right; color: #333; }
+        .expense-breakdown { font-size: 13px; color: #dc3545; background: #fff5f5; padding: 12px; border-radius: 8px; margin: 15px 0; border-left: 5px solid #dc3545; }
+        .date-display { text-align: center; font-weight: bold; color: #666; margin-bottom: 15px; font-size: 14px; border-bottom: 1px dashed #ccc; padding-bottom: 10px; }
+        .summary-item { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 15px; }
+        .highlight { color: #28a745; font-size: 1.3em; font-weight: bold; border-top: 2px solid #eee; padding-top: 10px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h3>🧊 AJ TubeIce Smart Tracker</h3>
+        <div class="version">v9.5 Stable (Auto-Date)</div>
+        <label>💰 Capital per Sack:</label>
+        <input type="number" id="capInput" class="capital-input" value="120">
+        <label>📝 Paste Data:</label>
+        <textarea id="dataInput" placeholder="Batch 1..."></textarea>
+        <button class="btn-parse" onclick="processData()">Calculate Today's Sales</button>
+        <button class="btn-clear" onclick="clearAll()">Clear Everything</button>
+    </div>
+
+    <div id="reportCard" class="card" style="display:none;">
+        <div id="dateNow" class="date-display"></div>
+        <div id="outputTables"></div>
+        <div id="expenseResult" class="expense-breakdown"></div>
+        <div id="outputSummary" class="summary"></div>
+    </div>
+</div>
+
+<script>
+    function processData() {
+        const input = document.getElementById('dataInput').value;
+        const capitalPerSack = parseFloat(document.getElementById('capInput').value) || 0;
+        const lines = input.split('\n');
+        
+        let batches = [];
+        let currentBatch = null;
+        let expenseItems = [];
+        let totalExpenses = 0;
+        let totalSacks = 0;
+        let totalSales = 0;
+
+        lines.forEach(line => {
+            const trimmedLine = line.trim();
+            if (!trimmedLine) return;
+
+            if (trimmedLine.toLowerCase().includes("batch")) {
+                if (currentBatch) batches.push(currentBatch);
+                currentBatch = { rawName: trimmedLine, items: [], batchSacks: 0 };
+                return;
+            }
+
+            const deliveryMatch = trimmedLine.match(/^(.+?)\s+([\d.]+)\s+(\d+)$/);
+            if (deliveryMatch) {
+                if (!currentBatch) currentBatch = { rawName: "General Deliveries", items: [], batchSacks: 0 };
+                const name = deliveryMatch[1].trim();
+                const qty = parseFloat(deliveryMatch[2]);
+                const sales = parseInt(deliveryMatch[3]);
+                const net = sales - (qty * capitalPerSack);
+                currentBatch.items.push({ name, qty, sales, net });
+                currentBatch.batchSacks += qty;
+                totalSacks += qty;
+                totalSales += sales;
+            } else {
+                const genericExpMatch = trimmedLine.match(/^(.+?)\s+(\d+)$/);
+                if (genericExpMatch) {
+                    const cat = genericExpMatch[1].trim();
+                    const amt = parseInt(genericExpMatch[2]);
+                    expenseItems.push({ cat, amt });
+                    totalExpenses += amt;
+                }
+            }
+        });
+        if (currentBatch) batches.push(currentBatch);
+        displayReport(batches, expenseItems, totalSacks, totalSales, totalExpenses, capitalPerSack);
+    }
+
+    function displayReport(batches, expenseItems, totalSacks, totalSales, totalExpenses, capitalPerSack) {
+        let tablesHtml = "";
+        
+        // Automatic Date Logic
+        const now = new Date();
+        const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        document.getElementById('dateNow').innerText = "📅 Report for: " + now.toLocaleDateString('en-PH', options);
+
+        batches.forEach(batch => {
+            const words = batch.rawName.split(' ');
+            const title = words[0] + " " + (words[1] || "");
+            const meta = batch.rawName.replace(title, "").trim();
+
+            tablesHtml += `<div class="batch-container"><div class="batch-header"><div class="batch-info"><span class="batch-name">🚀 ${title}</span><span class="batch-meta">${meta}</span></div><div class="batch-count">${batch.batchSacks} Sacks</div></div><table><tr><th>Customer</th><th>Sacks</th><th>Benta</th><th>Net</th></tr>`;
+            
+            batch.items.forEach(d => {
+                tablesHtml += `<tr><td>${d.name}</td><td>${d.qty}</td><td>₱${d.sales}</td><td style="color:#28a745; font-weight:bold;">₱${d.net.toFixed(0)}</td></tr>`;
+            });
+            
+            tablesHtml += `</table><div class="batch-footer">Sub-total: ${batch.batchSacks} sacks</div></div>`;
+        });
+
+        let expHtml = `<strong>Expense Breakdown:</strong><br>`;
+        if (expenseItems.length > 0) {
+            expenseItems.forEach(e => { 
+                expHtml += `• ${e.cat}: ₱${e.amt.toLocaleString()}<br>`;
+            });
+        } else { 
+            expHtml += `Walang expenses.`;
+        }
+
+        const totalCapital = totalSacks * capitalPerSack;
+        const finalNet = (totalSales - totalCapital) - totalExpenses;
+
+        document.getElementById('outputTables').innerHTML = tablesHtml;
+        document.getElementById('expenseResult').innerHTML = expHtml;
+        document.getElementById('outputSummary').innerHTML = `
+            <div class="summary-item"><span>Grand Total Sacks:</span> <span>${totalSacks}</span></div>
+            <div class="summary-item"><span>Gross Sales:</span> <span>₱${totalSales.toLocaleString()}</span></div>
+            <div class="summary-item"><span>Total Expenses:</span> <span style="color:#dc3545">-₱${totalExpenses.toLocaleString()}</span></div>
+            <div class="summary-item highlight"><span>Final Net Income:</span> <span>₱${finalNet.toLocaleString(undefined, {minimumFractionDigits: 2})}</span></div>`;
+        
+        document.getElementById('reportCard').style.display = "block";
+        window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    function clearAll() {
+        if(confirm("Bura lahat?")) {
+            document.getElementById('dataInput').value = "";
+            document.getElementById('reportCard').style.display = "none";
+        }
+    }
+</script>
+</body>
+</html>
